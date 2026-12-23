@@ -1,0 +1,152 @@
+:root{color-scheme:dark;--bg:#191b1e;--panel:#1d2024;--stroke:#34373c;--quiet:#a2aab4;--text:#e3e7ed;--green:#94d7ae;--red:#f4aca7;--accent:#87bdff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);height:100vh;display:flex;flex-direction:column;font:13px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif}
+button,select{font:inherit;color:inherit;background:#282b30;border:1px solid #44484f;border-radius:6px;cursor:pointer;padding:5px 9px;white-space:nowrap;line-height:1.35}
+button:disabled{opacity:.42;cursor:default}button:hover:not(:disabled){filter:brightness(1.25)}button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}button:active:not(:disabled){transform:translateY(1px)}
+header,nav,.row,.brand,footer,.caption{display:flex;align-items:center;gap:8px}
+header{background:var(--panel);border-bottom:1px solid var(--stroke);padding:8px 14px;min-height:46px}
+.brand{font-weight:650;letter-spacing:-.2px;font-size:15px}.brand svg{color:var(--green)}.flex{flex:1}
+#mode{color:var(--accent);font-size:12px;margin-left:6px}
+#apply{color:#131a25;background:#a6ccff;border-color:transparent;font-weight:650}
+#reset,#prev,#next{background:none;border-color:transparent;color:#bfc7d1}
+#hint{padding:6px 14px;font-size:12px;line-height:1.55;color:var(--quiet);border-bottom:1px solid var(--stroke);overflow-wrap:anywhere}
+#hint.error{color:var(--red);background:#3b2528}#hint.done{color:var(--green);background:#1a3328}
+[hidden]{display:none!important}
+main{flex:1;min-height:0;display:flex}
+aside{width:228px;flex-shrink:0;border-right:1px solid var(--stroke);background:#17191c;overflow:auto}
+.caption{justify-content:space-between;padding:18px 14px 11px;color:var(--quiet);font-size:12px}
+#files button{display:block;text-align:left;width:100%;border:0;border-radius:0;padding:10px 14px;border-left:2px solid transparent;background:none}
+#files button.active{background:#272e39;border-left-color:var(--accent)}
+#files button span{float:right;color:var(--quiet);font-size:11px}
+#files button b,#files button small{display:block;overflow:hidden;text-overflow:ellipsis}
+#files button b{font-weight:500}#files button small{margin-top:3px;color:var(--quiet);direction:ltr;text-align:left}
+article{min-width:0;display:flex;flex-direction:column;flex:1}
+nav{border-bottom:1px solid var(--stroke);background:var(--panel);padding:9px 14px;flex-wrap:wrap}
+#path{font-family:Menlo,monospace;font-weight:400;min-width:60px;flex:1 1 180px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;direction:ltr;text-align:left}
+#pickfile{display:none;max-width:100%}#where{color:var(--quiet);font-variant-numeric:tabular-nums}
+#scroller{flex:1;overflow:auto;min-height:0;outline:none}#editor{padding:12px 0 18vh;min-width:100%}
+.line{display:grid;grid-template-columns:47px 19px minmax(0,1fr);font:13px/1.65 var(--vscode-editor-font-family,Menlo,Consolas,monospace);position:relative;tab-size:4;padding-right:12px}
+.line span{color:#87909b;user-select:none;text-align:right;padding-right:8px;font-size:12px;line-height:21.45px}
+.line code i{font-style:normal}
+.line code{white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;font:inherit;color:#cfd4da}
+/* VS Code styles <code> like inline prose. Only the row and changed words should paint a background. */
+.line > code{background:transparent;border-radius:0;padding:0}
+.line.del{background:#47282b}.line.add{background:#213b31}.line.add code,.plus{color:var(--green)}.line.del code,.minus{color:var(--red)}
+.line mark{color:inherit;background:#82413f;border-radius:2px}.line.add mark{background:#266449}
+.unit{border-left:3px solid transparent;scroll-margin:62px;position:relative;margin:2px 0;cursor:pointer}
+.unit.focus{border-left-color:var(--accent)}
+.unit .line{margin-left:0;grid-template-columns:44px 19px minmax(0,1fr)}
+.controls,.block{display:flex;align-items:center;justify-content:flex-end;gap:5px;padding:2px 12px;min-height:28px}
+.controls{background:#1e2125}.controls span,.block span{margin-right:auto;padding-left:12px;font-size:12px;color:var(--quiet)}
+.unit.focus .controls{background:#232934}
+.controls button,.block button{font-size:12px;padding:2px 9px;font-weight:550}
+.plus{background:#203b30;border-color:#38654d}.minus{background:#36282a;border-color:#684245}
+.plus[aria-pressed=true]{background:var(--green);color:#10251c}.minus[aria-pressed=true]{background:var(--red);color:#321e1e}
+.block{background:#23272c;border-top:1px solid #3d454e;margin-top:8px}
+footer{font-size:12px;color:var(--quiet);border-top:1px solid var(--stroke);padding:9px 14px;flex-wrap:wrap}
+.comment{color:#8cae80}.kw{color:#94bff2}.str{color:#d9a888}.num{color:#b7d498}.typ{color:#6ed1c4}
+.gap{padding:6px 16px;color:#91a0b2;font-size:11px;background:#24282e;cursor:pointer;width:100%;border:0;border-radius:0;text-align:left}
+@media(max-width:880px){aside,#path,nav .flex{display:none}#pickfile{display:block;min-width:100px;flex:1 1 120px}#keys{display:none}}
+@media(max-width:550px){header{padding:10px;flex-wrap:wrap}#mode{font-size:11px;margin-left:0}.brand{font-size:13px}.brand svg{width:19px}.line,.unit .line{font-size:12px;grid-template-columns:38px 15px minmax(0,1fr)}.line span{font-size:10px;padding-right:5px}#pickfile{flex:1 1 100%}nav{padding:8px}nav .flex{display:none}nav .row:last-child{margin-left:auto}.controls span,.block span{padding-left:1px}button{font-size:12px}}
+@media(max-width:365px){#mode{display:none}header{gap:4px}.row{gap:3px}button{padding:4px 6px}}
+
+#length{font-variant-numeric:tabular-nums;white-space:nowrap;color:#b8cbe4;padding-right:12px;border-right:1px solid var(--stroke)}
+#linked{white-space:nowrap;color:var(--green)}#linked.warn{color:#e9b570}
+#linked:empty{display:none}.line.del span,.line.add span{color:inherit}
+.unit.focus{border-left-color:#a4caff}.line code{tab-size:4}
+@media(max-width:1050px){#keys{display:none}}@media(max-width:530px){footer{gap:7px;font-size:11px;padding:7px}}
+/* Full-file editor, path picker, and one projection for the map and ruler. */
+main.single aside{display:none}
+header{padding:7px 11px;gap:10px;flex-wrap:nowrap;min-height:46px}
+#browse{display:flex;align-items:center;gap:5px;border:0;background:transparent;color:#a7caff;font-size:12px;padding:5px}
+#browse:hover,#path:hover{background:#2b313a}
+#filename{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;max-width:42%}
+#mode{white-space:nowrap;margin:0;color:#aab6c4}
+#hint{font-size:11.5px;padding:5px 14px}
+nav{padding:6px 10px;min-height:39px;gap:5px}
+nav button{font-size:12px;padding:4px 8px}
+#path{display:block;flex:1 1 70px;font-size:11.5px;font-family:inherit;background:transparent;border:0;color:#b3bbc4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;padding:4px 5px}
+nav .flex{display:none}
+#view{display:flex;min-height:0;flex:1;position:relative}
+#scroller{min-width:0;overflow:auto;scrollbar-width:none;overscroll-behavior:contain}
+#scroller::-webkit-scrollbar{display:none}
+#map{touch-action:none;cursor:pointer;border-left:1px solid #2c2f34;display:block;width:clamp(66px,10vw,150px);height:100%;position:relative;flex:none}
+#editor{padding:10px 0 26vh}
+.line{font-size:var(--vscode-editor-font-size,13px);line-height:1.52;grid-template-columns:42px 16px minmax(0,1fr);padding-right:6px}
+.unit .line{grid-template-columns:39px 16px minmax(0,1fr)}
+.line span{line-height:inherit;font-size:.9em;padding-right:6px}
+.line code{min-height:1.52em}
+.controls{min-height:24px;padding:2px 8px}
+.controls button{font-size:11.5px;padding:2px 9px}
+.controls span{font-size:11px}
+.unit{margin:0}
+#picker{margin:6vh auto 0;background:#21242a;color:var(--text);width:min(94vw,590px);border:1px solid #414954;border-radius:10px;box-shadow:0 18px 48px #0008;padding:12px}
+#picker::backdrop{background:#070b1260}
+.pickerTop{display:flex;align-items:center;padding:0 2px 8px 4px}
+#closeFiles{font-size:18px;line-height:1;padding:2px 5px;border:0;background:none}
+#search{display:block;font:inherit;color:inherit;width:100%;padding:9px 11px;background:#15181d;border:1px solid #5587b9;border-radius:6px;outline:none}
+#results{max-height:48vh;overflow:auto;display:grid;gap:3px;margin-top:9px}
+#results button{display:flex;align-items:baseline;gap:10px;border:0;background:transparent;padding:8px;text-align:left;overflow:hidden}
+#results button.active,#results button:hover{background:#29415b}
+#results button small{color:#b1bbc7;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#results button span{margin-left:auto;color:#acd1ff}
+#fileHelp{color:#aeb8c2;font-size:12px;line-height:1.6;padding:10px 4px}
+#disk{font-size:12px;color:var(--accent);border-color:#485365}
+@media(max-width:880px){#map{width:clamp(46px,9vw,76px)}#keys{display:none}}
+@media(max-width:550px){#map{width:36px}#path{flex:1 1 100%;min-width:0}nav .row:last-child{margin-left:auto}header{flex-wrap:wrap;gap:5px;padding:6px 8px}#filename{max-width:28%}#mode{display:none}#hint{font-size:11px}#length{padding-right:6px}.line{grid-template-columns:34px 13px minmax(0,1fr);font-size:12px}.unit .line{grid-template-columns:31px 13px minmax(0,1fr)}}
+@media(max-width:360px){#map{width:19px}#filename{max-width:22%}}
+:root{--bg:#1e1e1e;--panel:#202020;--stroke:#303030}
+header{padding:5px 12px;min-height:38px;background:#242424}
+nav{background:#202020;min-height:34px;padding:4px 10px;gap:6px}
+#path{font-size:12px;color:#c1c4ca}
+#filename{font-size:13px;font-weight:550}
+#rejectFile,#keepFile,.controls button{font-size:12px;font-weight:500;padding:2px 7px;border-radius:5px}
+#rejectFile,.controls .minus{background:#202020;color:#e0e0e0;border-color:#3d3d3d}
+#keepFile{background:#1767a6;border-color:#1767a6;color:white}
+.controls .plus{background:#609e62;color:#fff;border-color:#609e62}
+.controls .plus[aria-pressed=true],#keepFile[aria-pressed=true]{background:#9ce1aa;color:#0c391d;border-color:#91d5a3}
+.controls .minus[aria-pressed=true],#rejectFile[aria-pressed=true]{background:#f2ada9;color:#451617;border-color:#f2ada9}
+.controls,.unit.focus .controls{background:transparent;min-height:24px;padding:2px 6px}
+.controls span{font-weight:500}
+.line.del{background:#4a2020}.line.add{background:#353f2b}
+.line.del code{color:#dfc2ba}.line.add code{color:#dfb199}
+.line.add mark{background:#405d32}.line.del mark{background:#763538}
+kbd{font:inherit;font-size:.92em;opacity:.72;padding-left:5px}
+nav .row{gap:5px}
+#apply{padding:3px 8px;font-size:12px}
+#mode{font-size:11px;color:#b8c3d2}
+#editor{padding-top:6px}
+body.in-editor{padding:0}
+body.in-editor.vscode-dark{--bg:var(--vscode-editor-background,#1e1e1e);--map-bg:var(--bg)}
+.in-editor kbd{background:none;border:0;box-shadow:none;color:inherit;padding:0 0 0 5px;vertical-align:baseline}
+.in-editor header{min-height:33px;padding-block:2px}
+.in-editor .line{font-size:var(--vscode-editor-font-size,13px);line-height:1.41}
+.in-editor .line code{min-height:1.41em}
+.in-editor #linked{display:none}
+.in-editor #filename{font-size:12px}
+@media(max-width:780px){kbd{display:none}#mode{display:block}#path{min-width:60px}}
+@media(max-width:470px){#mode{display:none}#filename{max-width:30%}#apply{max-width:145px}nav{gap:3px}#keepFile,#rejectFile{font-size:11px}}
+
+/* Match the Codex dark workspace without changing the VS Code theme. */
+body:not(.in-editor){
+  --bg:#171717;
+  --panel:#171717;
+  --stroke:#2b2b2b;
+  --map-bg:#171717;
+  --quiet:#b4b4b4;
+}
+body:not(.in-editor) :is(header,nav,aside,footer){background:var(--bg)}
+body:not(.in-editor) #map{border-color:var(--stroke)}
+body:not(.in-editor) .line code{color:#e4e4e4}
+body:not(.in-editor) .line.del{background:#4c1f22}
+body:not(.in-editor) .line.add{background:#153b2a}
+body:not(.in-editor) .line.del code{color:#ffccc4}
+body:not(.in-editor) .line.add code{color:#bdf3ce}
+body:not(.in-editor) .line.del mark{background:#893b40}
+body:not(.in-editor) .line.add mark{background:#236442}
+body:not(.in-editor) #picker{background:#202020;border-color:#393939;box-shadow:0 8px 28px #0006}
+body:not(.in-editor) #picker::backdrop{background:transparent}
+body:not(.in-editor) #search{background:#161616}
+
+.line .reconsider{cursor:pointer}
+.line .reconsider:is(:hover,:focus-visible){color:var(--accent);text-decoration:underline}

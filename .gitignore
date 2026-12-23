@@ -1,0 +1,10 @@
+dist/
+node_modules/
+__pycache__/
+.DS_Store
+*.vsix
+*.log
+*.zip
+.vscode/
+.env
+.env.*

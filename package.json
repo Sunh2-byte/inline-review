@@ -1,0 +1,316 @@
+{
+  "name": "inline-review",
+  "displayName": "Inline Review",
+  "description": "直接在 VS Code 源文件里逐行审阅 Codex 的修改，支持 Keep、Undo 和撤回选择。Review edits in place.",
+  "publisher": "inline-review-local",
+  "version": "1.4.3",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.96.0"
+  },
+  "main": "./src/extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "demo": "node skill/vscode-review/scripts/submit.cjs --root . < examples/changes.json",
+    "package": "python3 build.py",
+    "test:editor": "python3 test/run-editor.py"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "inlineReview.request",
+        "title": "用 Codex 修改并审阅… (Edit with Codex)",
+        "category": "Inline Review",
+        "icon": "$(diff-added)"
+      },
+      {
+        "command": "inlineReview.codex",
+        "title": "定位 Codex 修改 (Codex Review)",
+        "category": "Inline Review"
+      },
+      {
+        "command": "inlineReview.start",
+        "title": "开始审阅外部修改 (Start)",
+        "category": "Inline Review"
+      },
+      {
+        "command": "inlineReview.open",
+        "title": "打开逐行审阅 (Review Changes)",
+        "category": "Inline Review"
+      },
+      {
+        "command": "inlineReview.goto",
+        "title": "定位待审文件 (Go to File)",
+        "category": "Inline Review"
+      },
+      {
+        "command": "inlineReview.stop",
+        "title": "停止审阅 (Stop)",
+        "category": "Inline Review"
+      },
+      {
+        "command": "inlineReview.proposal",
+        "title": "打开修改草稿 (Preview Draft)",
+        "category": "Inline Review"
+      },
+      {
+        "command": "inlineReview.demo",
+        "title": "查看只读示例 (Read-only Demo)",
+        "category": "Inline Review"
+      },
+      {
+        "command": "inlineReview.undoDraftFile",
+        "title": "Undo File",
+        "category": "Inline Review",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "inlineReview.keepDraftFile",
+        "title": "Keep File",
+        "category": "Inline Review",
+        "icon": "$(check)"
+      },
+      {
+        "command": "inlineReview.undoDecision",
+        "title": "撤回上次审阅选择",
+        "category": "Inline Review"
+      },
+      {
+        "command": "inlineReview.redoDecision",
+        "title": "重做上次审阅选择",
+        "category": "Inline Review"
+      },
+      {
+        "command": "inlineReview.applyDraft",
+        "title": "应用已保留的草稿行",
+        "category": "Inline Review"
+      },
+      {
+        "command": "inlineReview.chooseLine",
+        "title": "选择附近的建议 (Keep / Undo)",
+        "category": "Inline Review"
+      },
+      {
+        "command": "inlineReview.sourceView",
+        "title": "在源文件中审阅 (Review in Source)",
+        "category": "Inline Review",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "inlineReview.fileView",
+        "title": "打开全文和小地图",
+        "category": "Inline Review",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "inlineReview.native",
+        "title": "打开原生只读预览",
+        "category": "Inline Review",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "inlineReview.restoreCreated",
+        "title": "恢复刚拒绝的新文件",
+        "category": "Inline Review"
+      },
+      {
+        "command": "inlineReview.endWritten",
+        "title": "保留当前文件内容并结束这一批审阅",
+        "category": "Inline Review"
+      },
+      {
+        "command": "inlineReview.dismissDraft",
+        "title": "放弃当前草稿 (Discard Draft)",
+        "category": "Inline Review",
+        "icon": "$(trash)"
+      }
+    ],
+    "configuration": {
+      "title": "Inline Review",
+      "properties": {
+        "inlineReview.showCodexDrafts": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "接收当前工作区的 Codex 修改。新版侧栏命令直接写入并在源文件内审阅。兼容明确指定的只读草稿。"
+        },
+        "inlineReview.minimapHints": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "在原生小地图上标出尚未选择的建议。选择后标记自动消失。"
+        },
+        "inlineReview.minimapStyle": {
+          "type": "string",
+          "enum": [
+            "line",
+            "gutter"
+          ],
+          "enumDescriptions": [
+            "用主题的信息色横线标出待选行，在「问题」中提供临时建议和 Keep / Undo 快速操作。",
+            "只在小地图边缘显示 Quick Diff 色点，临时添加草稿差异来源。"
+          ],
+          "default": "line",
+          "scope": "application",
+          "description": "待选行在 VS Code 小地图上的显示方式。"
+        },
+        "inlineReview.defaultView": {
+          "type": "string",
+          "enum": [
+            "source",
+            "file",
+            "native"
+          ],
+          "default": "source",
+          "scope": "application",
+          "enumDescriptions": [
+            "在原文件中直接审阅，Keep 和 Undo 只记录选择",
+            "全文、可点击的小地图、行内 Undo 和 Keep",
+            "原生只读源码、分栏概览尺和 CodeLens"
+          ],
+          "description": "仅用于先预览的草稿。已写入的修改始终在源文件中审阅。"
+        }
+      }
+    },
+    "menus": {
+      "editor/title": [
+        {
+          "command": "inlineReview.request",
+          "when": "inlineReview.canCompose && resourceScheme == file && !inlineReview.hasDraft",
+          "group": "navigation@1"
+        },
+        {
+          "command": "inlineReview.undoDraftFile",
+          "when": "inlineReview.hasPending",
+          "group": "navigation@1"
+        },
+        {
+          "command": "inlineReview.keepDraftFile",
+          "when": "inlineReview.hasPending",
+          "group": "navigation@2"
+        },
+        {
+          "command": "inlineReview.sourceView",
+          "when": "inlineReview.hasPending && !inlineReview.inSource",
+          "group": "navigation@4"
+        },
+        {
+          "command": "inlineReview.dismissDraft",
+          "when": "inlineReview.isLocalDraft",
+          "group": "inlineReview@9"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "inlineReview.restoreCreated",
+          "when": "inlineReview.canRecoverFile"
+        },
+        {
+          "command": "inlineReview.endWritten",
+          "when": "inlineReview.isWritten"
+        },
+        {
+          "command": "inlineReview.undoDecision",
+          "when": "inlineReview.canUndoDecision"
+        },
+        {
+          "command": "inlineReview.redoDecision",
+          "when": "inlineReview.canRedoDecision"
+        },
+        {
+          "command": "inlineReview.applyDraft",
+          "when": "inlineReview.canApplyDraft"
+        },
+        {
+          "command": "inlineReview.chooseLine",
+          "when": "inlineReview.inSource"
+        },
+        {
+          "command": "inlineReview.undoDraftFile",
+          "when": "inlineReview.hasPending"
+        },
+        {
+          "command": "inlineReview.keepDraftFile",
+          "when": "inlineReview.hasPending"
+        },
+        {
+          "command": "inlineReview.dismissDraft",
+          "when": "inlineReview.isLocalDraft"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "inlineReview.chooseLine",
+          "when": "inlineReview.inSource && resourceScheme == file",
+          "group": "codex@1"
+        },
+        {
+          "command": "inlineReview.request",
+          "when": "inlineReview.canCompose && resourceScheme == file && !inlineReview.hasDraft",
+          "group": "codex@1"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "key": "ctrl+z",
+        "mac": "cmd+z",
+        "command": "inlineReview.undoDecision",
+        "when": "inlineReview.canUndoDecision && editorTextFocus && resourceScheme == file && !inDiffEditor && !editorReadonly && !suggestWidgetVisible && !inSnippetMode"
+      },
+      {
+        "key": "ctrl+z",
+        "command": "inlineReview.undoDecision",
+        "when": "isMac && inlineReview.canUndoDecision && editorTextFocus && resourceScheme == file && !inDiffEditor && !editorReadonly && !suggestWidgetVisible && !inSnippetMode"
+      },
+      {
+        "key": "ctrl+shift+z",
+        "mac": "cmd+shift+z",
+        "command": "inlineReview.redoDecision",
+        "when": "inlineReview.canRedoDecision && editorTextFocus && resourceScheme == file && !inDiffEditor && !editorReadonly && !suggestWidgetVisible && !inSnippetMode"
+      },
+      {
+        "key": "ctrl+y",
+        "mac": "cmd+y",
+        "command": "inlineReview.keepCurrent",
+        "when": "inlineReview.hasPanel && activeWebviewPanelId == inlineReview.draft"
+      },
+      {
+        "key": "ctrl+n",
+        "mac": "cmd+n",
+        "command": "inlineReview.undoCurrent",
+        "when": "inlineReview.hasPanel && activeWebviewPanelId == inlineReview.draft"
+      },
+      {
+        "key": "ctrl+enter",
+        "mac": "cmd+enter",
+        "command": "inlineReview.keepDraftFile",
+        "when": "inlineReview.hasPanel && activeWebviewPanelId == inlineReview.draft"
+      }
+    ]
+  },
+  "private": true,
+  "keywords": [
+    "inline review",
+    "diff",
+    "codex",
+    "code review"
+  ]
+}

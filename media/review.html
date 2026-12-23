@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-@NONCE@'; style-src 'nonce-@NONCE@'; connect-src @CONNECT@; base-uri 'none'; form-action 'none'">
+<title>Inline Review</title>
+<style nonce="@NONCE@">@STYLE@</style>
+</head>
+<body>
+<header>
+ <button id="browse" title="打开本轮草稿中的文件" aria-haspopup="dialog" aria-controls="picker" disabled>
+  <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 18V5h7l2 3h8v3M3 19l3-8h16l-3 8Z"/></svg>打开文件
+ </button>
+ <span class="filetitle" id="filename">Inline Review</span>
+ <span id="mode"></span>
+ <div class="flex"></div>
+ <button id="reset" title="清空本批所有文件的选择，保留磁盘内容">重选</button>
+ <button id="apply" disabled>应用选择</button>
+</header>
+<section id="hint" role="status">正在加载差异…</section>
+<main hidden>
+ <aside><div class="caption">修改文件<span id="total"></span></div><div id="files"></div></aside>
+ <article>
+  <nav>
+   <button id="path" title="在草稿中打开文件"></button>
+   <div class="flex"></div>
+   <div class="row"><button id="prev" title="上一处修改 (K)" aria-label="上一处">↑</button><small id="where"></small><button id="next" title="下一处修改 (J)" aria-label="下一处">↓</button></div>
+   <div class="row"><button id="rejectFile" class="minus">Undo File</button><button id="keepFile" class="plus">Keep File<kbd>⌘↵</kbd></button></div>
+  </nav>
+  <div id="view">
+   <div id="scroller" tabindex="0"><div id="editor"></div></div>
+   <canvas id="map" role="img" aria-label="代码小地图，红色为原文，绿色为建议，点击定位。"></canvas>
+  </div>
+  <footer><span id="length"></span><span id="summary"></span><span class="flex"></span><span id="linked"></span><span id="keys">J / K 跳转　Y 保留　N 撤销</span></footer>
+ </article>
+</main>
+<dialog id="picker" aria-labelledby="fileLabel" closedby="any">
+ <div class="pickerTop"><b id="fileLabel">打开草稿文件</b><span class="flex"></span><button id="closeFiles" aria-label="关闭">×</button></div>
+ <input id="search" type="search" placeholder="输入文件名或路径" aria-label="搜索草稿文件" autocomplete="off" spellcheck="false">
+ <div id="results"></div>
+ <div id="fileHelp">选择这次草稿中的文件，查看完整代码和逐行建议。</div>
+ <button id="disk">从本机选择文件…</button>
+ <input id="local" type="file" hidden>
+</dialog>
+<script nonce="@NONCE@">@SCRIPT@</script>
+</body>
+</html>

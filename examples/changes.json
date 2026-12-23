@@ -1,0 +1,11 @@
+{
+  "files": [
+    {
+      "path": "examples/client.js",
+      "edits": [
+        { "old": "timeoutMs: 3000", "new": "timeoutMs: 5000" },
+        { "old": "retries: 2", "new": "retries: 3" }
+      ]
+    }
+  ]
+}
