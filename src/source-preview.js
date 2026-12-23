@@ -24,8 +24,16 @@ function sourceSlots(edits, lineCount, focus, choices = []) {
 // without a new row, and keep insertions in the gap they belong to.
 function sourcePlan(edits, lineCount, focus, choices) {
   const slots = sourceSlots(edits, lineCount, focus, choices);
+  const blocks = blockSlots(slots);
+  for (const block of blocks) {
+    if (!block.rows.some(row => row.next !== null)) continue;
+    const lastOriginal = block.rows.findLast(row => row.old !== null);
+    const gap = lastOriginal ? lastOriginal.a + 1 : block.line;
+    block.preview = Math.min(lineCount - 1, gap);
+    block.end = Math.max(block.end, block.preview);
+  }
   const kept = [], insertions = new Map();
-  const busy = new Set(slots.flatMap(s => [s.anchor, s.tools]));
+  const busy = new Set(blocks.map(block => block.preview));
   for (const {row} of edits) {
     if (choices[row.index] !== 1) continue;
     if (row.old !== null) { kept.push(row); continue; }
@@ -38,7 +46,7 @@ function sourcePlan(edits, lineCount, focus, choices) {
     // Never cover another suggestion or its actions.
     if (!busy.has(anchor)) gaps.push({anchor, rows});
   }
-  return {slots, kept, gaps};
+  return {slots, blocks, kept, gaps};
 }
 
 // Live mode uses the on-disk lines as its coordinate system. Undo of an
@@ -63,15 +71,45 @@ function writtenPlan(rows,lineCount,focus,choices){
     const tools=row.old!==null&&anchor+1<lineCount&&!grouped.has(anchor+1)?anchor+1:anchor;
     return {line:anchor,anchor,row,rows,page,tools,compact:tools===anchor&&row.old!==null};
   });
-  return {slots,gaps:[],locations};
+  const blocks = blockSlots(slots);
+  for (const block of blocks) {
+    if (block.rows.some(row => row.old !== null)) block.preview = block.line;
+    const lastAddition = block.rows.findLast(row => row.next !== null);
+    block.end = lastAddition ? locations[lastAddition.index] : block.line;
+  }
+  return {slots,blocks,gaps:[],locations};
 }
 
-function nextPending(choices, index) {
-  for (let n = 1; n <= choices.length; n++) {
-    const i = (index + n) % choices.length;
-    if (!choices[i]) return i;
+// A group owns its source extent and all of its changed rows.
+function blockSlots(slots) {
+  const blocks = new Map();
+  for (const slot of slots) {
+    for (const row of slot.rows) {
+      const block = blocks.get(row.group);
+      if (block) {
+        block.line = Math.min(block.line, slot.line);
+        block.end = Math.max(block.end, slot.end ?? slot.line);
+        block.rows.push(row);
+      } else {
+        blocks.set(row.group, {row, rows: [row], line: slot.line, end: slot.end ?? slot.line});
+      }
+    }
   }
-  return -1;
+  return Array.from(blocks.values());
+}
+
+// CodeLens is displayed before an existing line. At EOF or next to a
+// preview that occupies the same gap, append action links to the last line.
+function placeBlockActions(blocks, lineCount, previewLines) {
+  const occupied = new Set(previewLines);
+  return blocks.map(block => {
+    const below = block.end + 1;
+    if (below < lineCount && !occupied.has(below)) {
+      occupied.add(below);
+      return {...block, tools: below, inline: false};
+    }
+    return {...block, tools: Math.min(block.end, lineCount - 1), inline: true};
+  });
 }
 
 function metrics(cfg, platform = process.platform) {
@@ -151,4 +189,4 @@ function previewImage(slot, m, {choice, light, tabSize, indent, original=false})
   return {uri:'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64'),
     width:width+'px', margin:'-'+height+'px -'+width+'px 0 0'};
 }
-module.exports={sourceSlots,sourcePlan,writtenPlan,nextPending,metrics,caption,indentation,previewImage,visible,replacement};
+module.exports={sourceSlots,sourcePlan,writtenPlan,blockSlots,placeBlockActions,metrics,caption,indentation,previewImage,visible,replacement};

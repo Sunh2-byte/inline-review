@@ -17,7 +17,7 @@
   const picker=$('picker');
   const map=attachOverview($('map'),$('scroller'),$('editor'),index=>{
     if(!Number.isInteger(index)||!units[index])return;
-    active=index;refresh();scrollToActive();
+    active=pendingByIndex.get(index)?.[0]??index;refresh();scrollToActive();
   });
   let visible=[],pickIndex=0;
   function results(){
@@ -127,7 +127,7 @@
       $('mode').textContent=data.mode==='demo'?'演示 · 未写入':data.mode==='live'?'本次选择已处理':
         msg.written?'已应用 · '+msg.written+' 个文件':'已结束 · 未写入';
       $('apply').textContent='已完成';refresh();
-      document.querySelectorAll('#apply,#reset,#rejectFile,#keepFile,.unit button,.block button').forEach(b=>b.disabled=true);
+      document.querySelectorAll('#apply,#reset,#rejectFile,#keepFile,.unit button').forEach(b=>b.disabled=true);
       return;
     }
     if(msg.kind!=='init')return;
@@ -139,7 +139,7 @@
     $('files').replaceChildren();
     selected=msg.choices||Object.fromEntries(data.files.map(f=>[f.id,Array(f.count).fill(0)]));
     $('mode').textContent=({live:'已写入 · 待审阅',proposal:'草稿 · 未写入',demo:'演示 · 不写文件'})[data.mode];
-    hint(data.mode==='live'?'Keep 保留，Undo 还原。应用后未选的行继续待审，不会暂存或提交。':data.mode==='demo'?'试试逐行选择。这里使用示例文本，不会读写项目。':'Keep 选中建议，Undo 沿用原文。点击应用后才会写入。');
+    hint(data.mode==='live'?'按段选择 Keep 或 Undo。应用后，未选的改动继续待审。':data.mode==='demo'?'按段选择 Keep 或 Undo。这里使用示例文本，不会读写项目。':'按段选择 Keep 或 Undo。点击应用后才会写入。');
     $('total').textContent=data.files.length;
     data.files.forEach((f,i)=>{
       const name=f.path.split('/').pop();
@@ -219,13 +219,13 @@
     indices.forEach(i=>picks()[i]=next);
     active=indices[0];refresh();sync();
   }
-  function tools(ids,label){
-    const bar=make('div',ids.length>1?'block':'controls');
-    const undo=btn(ids.length===1?'Undo':'撤销整块','minus',()=>choose(ids,-1));
-    const keep=btn(ids.length===1?'Keep':'保留整块','plus',()=>choose(ids,1));
-    if(ids.length===1){undo.append(make('kbd','', '⌘N'));keep.append(make('kbd','', '⌘Y'))}
+  function tools(ids){
+    const bar=make('div','controls');
+    const undo=btn('Undo','minus',()=>choose(ids,-1));
+    const keep=btn('Keep','plus',()=>choose(ids,1));
+    undo.append(make('kbd','','⌘N'));keep.append(make('kbd','','⌘Y'));
     undo.disabled=keep.disabled=locked;
-    bar.append(make('span','',label),undo,keep);return bar;
+    bar.append(make('span','',ids.length>1?ids.length+' 行':''),undo,keep);return bar;
   }
   function open(i,idx=0){
     fileIndex=i;active=idx;
@@ -237,15 +237,19 @@
   }
   // Keep unchanged source nodes (including highlighted tokens) in place.
   // Only the pending edits own controls and colored lines.
-  let units=[],nodes=[],blocks=[],pending=[],displayed=null;
+  let units=[],nodes=[],pending=[],displayed=null;
+  let allGroups=new Map(),groupByIndex=[],pendingByIndex=new Map();
   function draw(){
     const frag=document.createDocumentFragment();
-    units=[];blocks=[];displayed=null;
+    units=[];displayed=null;allGroups=new Map();groupByIndex=[];
     nodes=file().rows.map(r=>{
       if(r.same!==undefined){
         const el=line(r,'');frag.append(el);return el;
       }
       const node=make('div','');
+      if(!allGroups.has(r.group))allGroups.set(r.group,[]);
+      allGroups.get(r.group).push(r.index);
+      groupByIndex[r.index]=r.group;
       node.dataset.index=r.index;
       units[r.index]=node;frag.append(node);return node;
     });
@@ -254,11 +258,11 @@
   function resolvedLine(row,index){
     const el=line(row,''),number=el.firstChild;
     number.className='reconsider';
-    number.title='点行号重新选择这一处';
+    number.title='点行号重新选择这段修改';
     number.tabIndex=0;
     number.setAttribute('role','button');
-    number.setAttribute('aria-label','重新选择第 '+(row.b+1)+' 行');
-    number.onclick=e=>{e.stopPropagation();choose([index],0)};
+    number.setAttribute('aria-label','重新选择第 '+(row.b+1)+' 行所在的改动段');
+    number.onclick=e=>{e.stopPropagation();choose(allGroups.get(groupByIndex[index]),0)};
     number.onkeydown=e=>{
       if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();number.click()}
     };
@@ -268,9 +272,11 @@
     const values=picks();
     if(displayed&&values.every((v,i)=>displayed[i]===v))return;
     const plan=previewRows(file().rows,values);
-    pending=plan.pending;
-    for(const el of blocks)el.remove();
-    blocks=[];
+    pending=[];pendingByIndex=new Map();
+    for(const ids of plan.groups.values()){
+      pending.push(ids[0]);
+      for(const id of ids)pendingByIndex.set(id,ids);
+    }
     const {original,proposed}=plan;
     $('length').textContent='全文 · '+(original===proposed?original:original+' → '+proposed)+' 行';
     plan.rows.forEach((r,n)=>{
@@ -286,18 +292,16 @@
         unit.append(resolvedLine(r,idx));return;
       }
       const ids=plan.groups.get(r.group);
-      if(ids.length>1&&ids[0]===r.index){
-        const bar=tools(ids,ids.length+' 行修改');
-        blocks.push(bar);unit.before(bar);
-      }
+      const chunk=plan.chunks.get(r.index);
+      if(!chunk){unit.hidden=true;return}
       unit.className='unit';
-      unit.onclick=()=>{active=idx;refresh()};
-      if(r.old!==null)unit.append(line(r,'del'));
-      if(r.next!==null)unit.append(line(r,'add'));
-      unit.append(tools([r.index],''));
+      unit.onclick=()=>{active=ids[0];refresh()};
+      for(const row of chunk)if(row.old!==null)unit.append(line(row,'del'));
+      for(const row of chunk)if(row.next!==null)unit.append(line(row,'add'));
+      if(chunk.at(-1).index===ids.at(-1))unit.append(tools(ids));
     });
     displayed=values.slice();
-    if(pending.length&&values[active]!==0)active=pending.find(i=>i>active)??pending[0];
+    if(pending.length)active=pendingByIndex.get(active)?.[0]??pending.find(i=>i>active)??pending[0];
     map.load();
     if(testing)measure();
   }
@@ -311,14 +315,15 @@
       return {row:getComputedStyle(row).backgroundColor, text:text.backgroundColor,
         radius:text.borderRadius, padding:text.padding};
     };
-    const area=editor.querySelector('.unit');
+    const actionsRow=editor.querySelector('.unit .controls');
+    const area=actionsRow?.parentElement;
     const rect=el=>el.getBoundingClientRect();
     const undo=area?.querySelector('.controls .minus'),keep=area?.querySelector('.controls .plus');
     const actions=area&&{
       rows:editor.querySelectorAll('.unit .controls').length,
       width:rect(keep).width,height:rect(keep).height,
       right:rect(area).right-rect(keep).right,
-      below:rect(keep).top>=rect(area.querySelector('.controls').previousElementSibling).bottom,
+      below:rect(keep).top>=rect(actionsRow.previousElementSibling).bottom,
       undoFirst:rect(undo).right<=rect(keep).left
     };
     const canvas=$('map');
@@ -351,7 +356,7 @@
       const rest=selected[data.files[i].id].filter(x=>x===0).length;
       b.firstChild.textContent=rest?rest+' 行':'✓';
     });
-    for(const i of pending)units[i].classList.toggle('focus',i===active);
+    for(const [i,ids] of pendingByIndex)units[i].classList.toggle('focus',ids[0]===active);
     $('hint').hidden=!$('hint').className;
     $('reset').hidden=remaining===all.length||finished;
     $('apply').hidden=false;
@@ -364,8 +369,9 @@
     if(unit&&!unit.hidden)unit.scrollIntoView({block:'center'});
   }
   function decide(value){
-    if(locked||syncing||picks()[active]!==0)return;
-    choose([active],value);
+    const ids=pendingByIndex.get(active);
+    if(locked||syncing||!ids)return;
+    choose(ids,value);
     if(pending.length)scrollToActive();
   }
   function step(n){

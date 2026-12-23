@@ -26,7 +26,8 @@ async function poll(f,msg){
   throw Error('timeout: '+msg);
 }
 async function runTest(){
-  // Normal regression runs must use the single source tab throughout.
+  // The default swaps one tab. Also exercise the editable source view that
+  // users can switch to from the review.
   const optionalPanels=process.env.INLINE_REVIEW_TEST_PANELS==='1';
   const root=v.workspace.workspaceFolders[0].uri.fsPath;
   assert.equal(path.basename(root),'test-project');
@@ -40,7 +41,16 @@ async function runTest(){
   const api=await ext.activate();
   const cmd=(s,...args)=>v.commands.executeCommand('inlineReview.'+s,...args);
   const uri=v.Uri.file(file);
-  const before='old\ntwo\n';
+  // The default path works before a command, selection or explicit handoff.
+  await poll(()=>api.automatic()===0,'default automatic listener');
+  const config=v.workspace.getConfiguration('inlineReview');
+  const setAuto=value=>config.update('autoReview',value,v.ConfigurationTarget.Global);
+  await exerciseFullReview(root,api,cmd);
+  await config.update('writtenView','source',v.ConfigurationTarget.Global);
+  await exerciseAuto(root,api,cmd);
+  await setAuto(false);
+  await poll(()=>api.automatic()===undefined,'automatic listener disabled');
+  const before='old\ntwo\nseparator\nlast\n';
   fs.writeFileSync(file,before);
   await v.window.showTextDocument(uri);
   assert.equal(api.pending(),0);
@@ -48,18 +58,18 @@ async function runTest(){
   assert.equal(api.pending(),0);
   // Let the workspace watcher register before simulating the external process.
   await delay(750);
-  await v.workspace.fs.writeFile(uri,Buffer.from('new\nsecond\n'));
+  await v.workspace.fs.writeFile(uri,Buffer.from('new\nsecond\nseparator\nfinal\n'));
   await poll(()=>api.pending()===1,'watcher');
   const lens=async()=> (await v.commands.executeCommand('vscode.executeCodeLensProvider',uri,30)).filter(l=>l.command?.command==='inlineReview.decide');
   const buttons=await poll(async()=>{const a=await lens();return a.length===6&&a},'six CodeLens actions');
   const act=c=>v.commands.executeCommand(c.command,...c.arguments);
   const select=(a,line,choice)=>a.find(l=>l.command.arguments[1]===line&&l.command.arguments[2]===choice).command;
   await act(select(buttons,0,1));
-  assert.equal(fs.readFileSync(file,'utf8'),'new\nsecond\n');
+  assert.equal(fs.readFileSync(file,'utf8'),'new\nsecond\nseparator\nfinal\n');
   const next=await poll(async()=>{const a=await lens();return a.length===4&&a},'four CodeLens actions');
   await act(select(next,0,-1));
   await poll(()=>api.pending()===0,'empty queue');
-  assert.equal(fs.readFileSync(file,'utf8'),'new\ntwo\n');
+  assert.equal(fs.readFileSync(file,'utf8'),'new\nsecond\nseparator\nlast\n');
   await delay(550);
   assert.equal(api.pending(),0);
   if(optionalPanels){await cmd('demo');await delay(450)}
@@ -279,24 +289,25 @@ async function runTest(){
   const addRows=JSON.parse(await sendDraft(snippet));
   assert.equal(addRows.changes,2);
   assert.equal(v.window.activeTextEditor.document.uri.toString(),uri.toString());
-  const page=await poll(async()=>current(await ideActions(),'source',1,0),'page inserted lines');
-  await act(page);
-  await act(current(await ideActions(),'keep',1,0));
+  const blockChoices=await ideActions();
+  assert.deepEqual(blockChoices.filter(c=>c.arguments[1]==='keep'&&c.arguments[2]>=0).map(c=>c.arguments[2]),[0]);
+  await act(current(blockChoices,'keep',0,0));
   assert.equal(v.window.activeTextEditor.document.getText(),previous);
   assert.equal(fs.readFileSync(file,'utf8'),previous);
   assert(!current(await ideActions(),'keep',1,1));
-  await act(current(await ideActions(),'reject',0,1));
+  await marks();
   assert.equal(v.window.activeTextEditor.document.isDirty,false);
   await cmd('applyDraft');
-  assert.equal(fs.readFileSync(file,'utf8'),previous.replace('// original 29\n','// extra B\n// original 29\n'));
+  assert.equal(fs.readFileSync(file,'utf8'),previous.replace('// original 29\n','// extra A\n// extra B\n// original 29\n'));
   assert.equal(api.codex(),0);
   await poll(()=>source.document.getText()===fs.readFileSync(file,'utf8'),'refresh insertion');
   const finalText=source.document.getText();
+  const lastChangeLine=finalText.split('\n').indexOf('// original 29')+1;
   await sendDraft(snippet);
   await cmd('undoDraftFile');
   await marks();
   await sendDraft(snippet); // a rejected draft shouldn't block a new one
-  await marks(30);
+  await marks(lastChangeLine);
   await cmd('undoDraftFile');
   await marks();
   const editing=v.window.activeTextEditor;
@@ -315,6 +326,8 @@ async function runTest(){
   await poll(()=>!editing.document.isDirty&&fs.readFileSync(file,'utf8')===finalText,'normal undo auto-save');
   await marks();
   assert.equal(fs.readFileSync(file,'utf8'),finalText);
+  await setAuto(true);
+  await poll(()=>api.automatic()===0,'automatic listener enabled');
   assert.match(await sendDraft(null,true,true),/直接写入/);
   const live={files:[{path:proposal.files[0].path,edits:[
     {old:'IDE changed 26\n',new:'saved 26\n'},
@@ -332,7 +345,7 @@ async function runTest(){
     if(!optionalPanels)assert.equal(v.window.tabGroups.all.flatMap(g=>g.tabs).length,1);
   };
   await verifyDisk(both);
-  await marks(26,30);
+  await marks(26,lastChangeLine);
   const liveOps=await ideActions();
   assert(liveOps.some(c=>c.title.includes('已写入')));
   assert(!liveOps.some(c=>c.title.includes('应用')||c.title.includes('未写入')||c.arguments[1]==='show'));
@@ -341,25 +354,25 @@ async function runTest(){
   await verifyDisk(both);
   assert.equal(fs.statSync(file,{bigint:true}).mtimeNs,beforeKeep.mtimeNs);
   assert(!(await ideActions()).some(c=>c.arguments[1]==='apply'));
-  await marks(30);
+  await marks(lastChangeLine);
   await act(current(await ideActions(),'reject',1,1));
   await verifyDisk(approved);
   await marks();
   assert.deepEqual(await ideActions(),[]);
   await cmd('undoDecision');
   await verifyDisk(both);
-  await marks(30);
+  await marks(lastChangeLine);
   await cmd('undoDecision');
   await verifyDisk(both);
-  await marks(26,30);
+  await marks(26,lastChangeLine);
   await cmd('redoDecision');
-  await marks(30);
+  await marks(lastChangeLine);
   await cmd('undoDraftFile');
   await verifyDisk(approved); // file action respects earlier Keep
   await marks();
   await cmd('undoDecision');
   await verifyDisk(both);
-  await marks(30);
+  await marks(lastChangeLine);
   await cmd('keepDraftFile');
   await marks();
   await verifyDisk(both);
@@ -370,10 +383,10 @@ async function runTest(){
     {old:'// saved 29\n',new:'// new 29\n'}
   ]}]};
   await sendDraft(nextLive,false,true);
-  await marks(26,31);
+  await marks(26,lastChangeLine+1);
   await act(current(await ideActions(),'reject',0,0));
   await verifyDisk(both.replace('saved 29','new 29'));
-  await marks(30);
+  await marks(lastChangeLine);
   await cmd('undoDraftFile');
   await verifyDisk(both);
   await marks();
@@ -407,9 +420,247 @@ async function runTest(){
   assert.match(demoContent,/timeoutMs: 5000/);
   assert.match(demoContent,/retries: 2/);
   assert.equal(fs.readFileSync(file,'utf8'),both);
+  await delay(750);
+  assert.equal(api.automatic(),0,'no duplicate reviews for handoff or undo writes');
   fs.writeFileSync(path.join(root,'..','host-demo-ok.txt'),'Quick start OK\n');
   console.log('INLINE_REVIEW_HOST_OK');
   fs.writeFileSync(path.join(root,'..','host-map-ok.txt'),'Native marks, quick fixes, collapse, undo/redo, file actions, original buffer and auto-save OK\n');
 };
 
+async function exerciseFullReview(root,api,cmd){
+  const file=path.join(root,'grouped.py');
+  const uri=v.Uri.file(file);
+  const before=fs.readFileSync(file,'utf8');
+  const after='# stable header\nnew first\nnew second\n# separate\nnew tail';
+  const firstBlock='old first\nold second\nold third\nnew first\nnew second\n';
+  const expected=before.replace('old first\nold second\nold third\n',firstBlock)
+    .replace('old tail','old tail\nnew tail')+'\n';
+  await v.window.showTextDocument(uri,{preview:false});
+  await delay(500);
+  fs.writeFileSync(file,after);
+  const view=async()=>poll(()=>{
+    const editor=v.window.activeTextEditor;
+    return editor?.document.uri.scheme==='inline-review'&&editor.document.uri.fsPath===file&&editor;
+  },'same-name full review tab');
+  const assertSingleTab=()=>{
+    const tabs=v.window.tabGroups.activeTabGroup.tabs.filter(tab=>tab.input instanceof v.TabInputText&&tab.input.uri.fsPath===file);
+    assert.equal(tabs.length,1);
+    assert.equal(tabs[0].label,'grouped.py');
+  };
+  const review=await view();
+  await poll(()=>review.document.getText()===expected,'all old and new lines with file context');
+  assertSingleTab();
+  // Opening the file from Explorer must reuse the full review, too.
+  await v.window.showTextDocument(uri,{preview:false});
+  await poll(()=>v.window.activeTextEditor?.document.uri.scheme==='inline-review'&&
+    v.window.tabGroups.activeTabGroup.tabs.filter(tab=>tab.input instanceof v.TabInputText&&tab.input.uri.fsPath===file).length===1,
+  'reopening the source still displays only one tab');
+  assert.equal(review.document.getText().includes(firstBlock),true);
+  assert.equal(fs.readFileSync(file,'utf8'),after);
+  const actions=async()=>(await v.commands.executeCommand('vscode.executeCodeLensProvider',review.document.uri,20))
+    .filter(l=>l.command?.command==='inlineReview.codexAction');
+  const keep=await poll(async()=>(await actions()).find(l=>l.command.arguments[1]==='keep'&&l.command.arguments[2]===0),'footer after the first block');
+  assert.equal(keep.range.start.line,6);
+  const lastUndo=(await actions()).find(l=>l.command.arguments[1]==='reject'&&l.command.arguments[2]===3);
+  assert.equal(lastUndo.range.start.line,9,'last block has a footer even without a source final newline');
+  const stamp=fs.statSync(file,{bigint:true}).mtimeNs;
+  await v.commands.executeCommand(keep.command.command,...keep.command.arguments);
+  await poll(()=>!review.document.getText().includes('old first'),'kept block collapses');
+  assert.equal(fs.statSync(file,{bigint:true}).mtimeNs,stamp);
+
+  await cmd('sourceView');
+  await poll(()=>v.window.activeTextEditor?.document.uri.toString()===uri.toString(),'edit original in the same tab');
+  assertSingleTab();
+  assert.equal(v.window.activeTextEditor.document.getText(),after);
+  await cmd('native');
+  await view();
+  assertSingleTab();
+  await cmd('undoDraftFile');
+  await poll(()=>v.window.activeTextEditor?.document.uri.toString()===uri.toString(),'last choice restores the ordinary source tab');
+  assertSingleTab();
+  assert.equal(fs.readFileSync(file,'utf8'),after.replace('new tail','old tail'));
+  await cmd('undoDecision');
+  const reopened=await view();
+  await poll(()=>reopened.document.getText().includes('old tail\nnew tail\n'),'undo reopens the entire block');
+  assertSingleTab();
+
+  // A second write arrives while the review is open. Reuse the same tab
+  // and compare with the last accepted contents.
+  fs.writeFileSync(file,after.replace('new tail','newer tail'));
+  await poll(()=>reopened.document.getText().includes('old tail\nnewer tail\n'),'new write refreshes the existing full review');
+  assertSingleTab();
+  await cmd('keepDraftFile');
+  await poll(()=>v.window.activeTextEditor?.document.uri.toString()===uri.toString(),'return to source after the second write');
+  assert.equal(fs.readFileSync(file,'utf8'),after.replace('new tail','newer tail'));
+  await v.commands.executeCommand('workbench.action.closeActiveEditor');
+  fs.unlinkSync(file);
+  await poll(()=>api.codex()===0,'removed disposable fixture and completed review');
+  fs.writeFileSync(path.join(root,'..','host-full-ok.txt'),'Full block content, final footer, tab swap, edit mode and follow-up writes OK\n');
+}
+
+async function exerciseAuto(root,api,cmd){
+  const file=path.join(root,'second/src/module.py');
+  const uri=v.Uri.file(file);
+  const base=fs.readFileSync(file,'utf8');
+  const read=()=>fs.readFileSync(file,'utf8');
+  const write=text=>require('node:child_process').execFileSync('node',[
+    '-e',"require('node:fs').writeFileSync(process.argv[1],process.argv[2])",file,text
+  ]);
+  const ops=async()=> (await v.commands.executeCommand('vscode.executeCodeLensProvider',uri,30))
+    .filter(l=>l.command?.command==='inlineReview.codexAction').map(l=>l.command);
+  const action=async(kind,index)=>{
+    const button=await poll(async()=>(await ops()).find(c=>c.arguments[1]===kind&&c.arguments[2]===index),kind+' '+index);
+    await v.commands.executeCommand(button.command,...button.arguments);
+  };
+  const marks=async count=>poll(()=>v.languages.getDiagnostics(uri).filter(d=>d.source==='Inline Review').length===count,'automatic minimap '+count);
+  await delay(600);
+  // Atomic replacement of an unopened file in another directory.
+  fs.writeFileSync(file+'.tmp',base.replace('1','2'));
+  fs.renameSync(file+'.tmp',file);
+  await poll(()=>api.automatic()===1,'automatic closed file');
+  const ed=await poll(()=>v.window.visibleTextEditors.find(e=>e.document.uri.fsPath===file),'original file revealed');
+  await v.window.showTextDocument(uri,{preview:false});
+  await marks(1);
+  await action('reject',0);
+  await marks(0);
+  assert.equal(read(),base);
+  await delay(650);
+  assert.equal(api.automatic(),0);
+  assert.deepEqual(await ops(),[]);
+  await cmd('undoDecision');await marks(1);
+  assert.equal(read(),base.replace('1','2'));
+  await cmd('redoDecision');await marks(0);
+  assert.equal(read(),base);
+  // Typing with auto-save must update the baseline without suggesting itself.
+  assert(await ed.edit(b=>b.insert(new v.Position(0,0),'# manually edited\n')));
+  await ed.document.save();
+  await delay(650);
+  assert.equal(api.automatic(),0);
+  const typed='# manually edited\n'+base;
+  assert.equal(read(),typed);
+  const kept=typed.replace('local change','revision');
+  write(kept.replace('1','3'));
+  await marks(2);
+  await action('keep',0);await marks(1);
+  write(kept.replace('1','4'));
+  await poll(()=>ed.document.getText()===read(),'next external write loaded');
+  await delay(650);
+  await marks(1);
+  await action('reject',0);
+  await marks(0);
+  assert.equal(read(),kept);
+  // Replace a pending edit with the original bytes. No stale buttons.
+  write(kept+'# next\n');await marks(1);
+  write(kept);await marks(0);
+  await poll(()=>api.automatic()===0,'spontaneous external revert');
+  assert.deepEqual(await ops(),[]);
+  assert.equal(v.window.tabGroups.all.flatMap(g=>g.tabs).length,1);
+  const replace=new v.WorkspaceEdit();
+  replace.replace(uri,new v.Range(new v.Position(0,0),ed.document.lineAt(ed.document.lineCount-1).range.end),kept.replace('1','8'));
+  assert(await v.workspace.applyEdit(replace));
+  assert(await ed.document.save());
+  await poll(()=>api.automatic()===1,'scripted save in the visible editor');
+  await marks(1);
+  await action('reject',0);
+  await marks(0);
+  assert.equal(read(),kept);
+  // A multi-line replacement and a later edit get one pair of buttons each.
+  // Applying a choice and undoing the choice both operate on the full block.
+  const secondEdit=kept.replace('value = 1','value = 9');
+  const bothBlocks=secondEdit.replace('# manually edited\n# revision\n','# new heading\n# detail one\n# detail two\n');
+  write(bothBlocks);
+  await marks(2);
+  const choices=await ops();
+  for(const kind of ['keep','reject']){
+    assert.deepEqual(choices.filter(c=>c.arguments[1]===kind&&c.arguments[2]>=0).map(c=>c.arguments[2]),[0,3]);
+  }
+  assert(choices.some(c=>c.title.includes('1/2')));
+  assert(choices.some(c=>c.title.includes('2/2')));
+  const lenses=await v.commands.executeCommand('vscode.executeCodeLensProvider',uri,30);
+  const footerLines=lenses.filter(l=>l.command?.command==='inlineReview.codexAction'&&
+    l.command.arguments[1]==='keep'&&l.command.arguments[2]>=0).map(l=>l.range.start.line);
+  assert.deepEqual(footerLines,[3,5]);
+  assert.deepEqual(lenses.filter(l=>l.command?.title==='\u200b').map(l=>l.range.start.line),[0,4]);
+  const stamp=fs.statSync(file,{bigint:true}).mtimeNs;
+  await action('keep',0);
+  await marks(1);
+  assert.equal(read(),bothBlocks);
+  assert.equal(fs.statSync(file,{bigint:true}).mtimeNs,stamp);
+  await cmd('undoDecision');
+  await marks(2);
+  await action('reject',0);
+  await marks(1);
+  assert.equal(read(),secondEdit);
+  await cmd('undoDecision');
+  await marks(2);
+  assert.equal(read(),bothBlocks);
+  await cmd('redoDecision');
+  await marks(1);
+  assert.equal(read(),secondEdit);
+  await action('reject',3);
+  await marks(0);
+  assert.equal(read(),kept);
+  // Multiple deletions can share a cursor position and still restore together.
+  write(kept.replace('# manually edited\n# revision\n',''));
+  await marks(1);
+  assert.deepEqual((await ops()).filter(c=>c.arguments[1]==='reject'&&c.arguments[2]>=0).map(c=>c.arguments[2]),[0]);
+  await action('reject',0);
+  await marks(0);
+  assert.equal(read(),kept);
+  // Other agents save edits to invisible documents. A burst must not open a
+  // tab per change, and decisions in one file must not affect its neighbours.
+  const hidden=v.Uri.file(path.join(root,'cli/src/main.rs'));
+  const background=await v.workspace.openTextDocument(hidden);
+  const backgroundEdit=new v.WorkspaceEdit();
+  backgroundEdit.insert(hidden,new v.Position(0,0),'// agent\n');
+  assert(await v.workspace.applyEdit(backgroundEdit));
+  assert(await background.save());
+  write(kept+'# another\n');
+  await poll(()=>api.automatic()===2,'independent simultaneous reviews');
+  await v.window.showTextDocument(uri,{preview:false});
+  await cmd('undoDraftFile');
+  assert.equal(read(),kept);
+  assert.equal(api.automatic(),1);
+  await cmd('goto');
+  assert.equal(v.window.activeTextEditor.document.uri.fsPath,hidden.fsPath);
+  await cmd('undoDraftFile');
+  assert.equal(fs.readFileSync(hidden.fsPath,'utf8'),'');
+  await delay(600);
+  assert.equal(api.automatic(),0);
+  // Ordinary typing still clears history, including after a completed review.
+  const main=v.window.activeTextEditor;
+  await v.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+  await v.commands.executeCommand('type',{text:'// typed\n'});
+  assert(await main.document.save());
+  assert.equal(fs.readFileSync(hidden.fsPath,'utf8'),'// typed\n');
+  await v.commands.executeCommand('workbench.action.closeActiveEditor');
+  const other=await v.window.showTextDocument(uri,{preview:false});
+  await v.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+  await v.commands.executeCommand('type',{text:'# typed\n'});
+  assert(await other.document.save());
+  assert.match(read(),/# typed/);
+  await delay(600);
+  assert.equal(api.automatic(),0);
+  await v.commands.executeCommand('workbench.action.closeActiveEditor');
+  const fresh=path.join(root,'second/src/new.py');
+  fs.writeFileSync(fresh,'# added');
+  await poll(()=>api.automatic()===1,'new source file');
+  await cmd('goto');
+  assert.equal(v.window.activeTextEditor.document.uri.fsPath,fresh);
+  const freshDoc=v.window.activeTextEditor.document;
+  const hintRange=new v.Range(freshDoc.lineAt(0).range.start,freshDoc.lineAt(0).range.end);
+  const hint=await poll(async()=>{
+    const hints=await v.commands.executeCommand('vscode.executeInlayHintProvider',freshDoc.uri,hintRange);
+    return hints?.find(h=>Array.isArray(h.label)&&h.label.at(-1)?.value==='Keep');
+  },'file without a final newline has end-of-line decisions');
+  assert.equal(hint.position.character,'# added'.length);
+  const keep=hint.label.at(-1).command;
+  await v.commands.executeCommand(keep.command,...(keep.arguments||[]));
+  assert.equal(fs.readFileSync(fresh,'utf8'),'# added');
+  assert.equal(api.automatic(),0);
+  await v.commands.executeCommand('workbench.action.closeActiveEditor');
+  fs.unlinkSync(fresh);
+  await poll(()=>api.codex()===0,'deleted file leaves no stale review');
+  fs.writeFileSync(path.join(root,'..','host-auto-ok.txt'),'Default trigger, closed/open files, user saves, partial Keep, restore/redo, atomic and repeated writes OK\n');
+}
 exports.run=runTest;

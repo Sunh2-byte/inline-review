@@ -1,11 +1,22 @@
 'use strict';
-const {payload,merge} = require('./core');
+const {payload,merge,entry} = require('./core');
 const {target,load,applyProposals,check,write,identity,undoCreation} = require('./files');
 
 // The editor captures the old contents first. A live session only starts once
 // the sender has written exactly the expected text, using its own permissions.
 function createDraft(root, source, guard, live=false) {
-  const items = load(root,source);
+  return session(root,load(root,source),guard,live);
+}
+
+// Observing a completed write must never rewrite the file to start a review.
+function observeWrite({root,path,before,after,created},guard) {
+  const item=entry(path,before,after,{root,created});
+  const review=session(root,[item],guard,true);
+  review.confirmWritten([created?identity(item):null]);
+  return review;
+}
+
+function session(root,items,guard,live){
   items.forEach(guard);
   const data = payload(items,live?'written':'proposal');
   const paths = items.map(it=>it.path);
@@ -72,4 +83,4 @@ function createDraft(root, source, guard, live=false) {
   return {data,paths,initial:state(),action,live,confirmWritten,current,
     fullPaths:paths.map(rel=>target(root,rel))};
 }
-module.exports = {createDraft};
+module.exports = {createDraft,observeWrite};

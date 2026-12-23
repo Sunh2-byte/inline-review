@@ -4,7 +4,7 @@ const {compare}=require('../src/core');
 const {sourceSlots,metrics,caption,indentation,previewImage}=require('../src/source-preview');
 const group=(before,after,focus)=>sourceSlots(compare(before,after).edits.map(row=>({row})),before.split('\n').length,focus);
 const mock=options=>({get:key=>options[key]});
-const {sourcePlan,nextPending,replacement}=require('../src/source-preview');
+const {sourcePlan,writtenPlan,placeBlockActions,replacement}=require('../src/source-preview');
 const {pendingText,minimap}=require('../src/minimap');
 
 test('Keep replaces the old line in place, Undo restores it, only unhandled rows reserve space',()=>{
@@ -16,8 +16,6 @@ test('Keep replaces the old line in place, Undo restores it, only unhandled rows
   assert.deepEqual(partial.slots.map(s=>[s.line,s.anchor,s.tools]),[[1,2,1]]);
   assert.deepEqual(partial.kept.map(r=>r.next),['ONE\n']);
   assert.equal(pendingText(diff.rows,[1,0,-1]),'one\nTWO\nthree\nend\n');
-  assert.equal(nextPending([1,0,-1],2),1);
-  assert.equal(nextPending([1,1,-1],0),-1);
   const complete=sourcePlan(edits,5,0,[1,-1,-1]);
   assert.deepEqual(complete.slots,[]);
   assert.deepEqual(complete.gaps,[]);
@@ -88,6 +86,19 @@ test('adjacent replacements have distinct previews and do not draw across contro
   assert.deepEqual(slots.map(s=>s.anchor),[2,3,4]);
   assert.deepEqual(slots.map(s=>s.tools),[1,3,4]);
   assert.deepEqual(slots.map(s=>s.compact),[false,true,true]);
+});
+test('block previews keep old lines together and controls follow the last new line',()=>{
+  const before='start\nold one\nold two\nseparator\nremove this\nand this\n';
+  const after='start\nnew one\nnew two\nnew three\nseparator\n';
+  const diff=compare(before,after);
+  const {blocks}=writtenPlan(diff.rows,6,4,[0,0,0,0,0]);
+  const footers=placeBlockActions(blocks,6,blocks.map(block=>block.preview));
+  assert.deepEqual(footers.map(b=>[b.row.index,b.preview,b.tools,b.inline]),[[0,1,4,false],[3,5,5,true]]);
+  assert.deepEqual(blocks[0].rows.map(r=>r.old).filter(Boolean),['old one\n','old two\n']);
+  assert.deepEqual(writtenPlan(diff.rows,6,4,[1,1,1,0,0]).blocks.map(b=>b.row.index),[3]);
+  const tail=compare('start\nbefore','start\nafter');
+  const {blocks:last}=writtenPlan(tail.rows,2,0,[0]);
+  assert.deepEqual(placeBlockActions(last,2,[1]).map(b=>[b.tools,b.inline]),[[1,true]]);
 });
 test('all inserted rows, EOF changes, empty files and deletions are reachable without writing',()=>{
   for(const [a,b] of [['a\nb\n','a\nX\nY\nb\n'],['last','new'],['','x\ny\n'],

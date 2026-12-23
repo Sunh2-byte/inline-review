@@ -57,6 +57,7 @@ test('decision history is capped and isolated, typing can release all shortcuts'
   for(const k of keys){
     assert.match(k.when,/editorTextFocus/);
     assert.match(k.when,/resourceScheme == file/);
+    assert.match(k.when,/resourceScheme == inline-review/);
     assert.match(k.when,/inlineReview.can(Undo|Redo)Decision/);
     assert.match(k.when,/!inDiffEditor/);
   }

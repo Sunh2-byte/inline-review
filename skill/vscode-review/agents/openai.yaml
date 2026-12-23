@@ -1,4 +1,4 @@
 interface:
-  display_name: "VS Code 逐行审阅"
-  short_description: "直接写入修改，在原文件中逐行选择 Keep 或 Undo"
+  display_name: "VS Code 行内审阅"
+  short_description: "直接写入修改，在原文件中按段选择 Keep 或 Undo"
   default_prompt: "请用 $vscode-review 完成指定修改并写入文件，让我在 VS Code 的原文件里选择 Keep 或 Undo。"

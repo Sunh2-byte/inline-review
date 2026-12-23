@@ -134,7 +134,7 @@ test('Codex command attaches a range or a file and copies the draft prompt only 
   await run();
   assert.deepEqual(sent,[['chatgpt.addToThread'],['chatgpt.openSidebar']]);
   assert.match(clipboard[0],/第 2–3 行/);
-  assert.match(clipboard[0],/直接写入并在原文件逐行审阅/);
+  assert.match(clipboard[0],/直接写入并在原文件按段审阅/);
   assert.doesNotMatch(clipboard[0],/仅生成待审草稿/);
   assert(!clipboard[0].includes('my pre-existing edit'));
   assert.match(compose({relative:'a',task:'x',installed:true}),/^\$vscode-review /);

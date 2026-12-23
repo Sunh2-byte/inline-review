@@ -8,8 +8,8 @@ function lines(s) {
   if (ls.length>30000) throw Error('文件超过 30,000 行');
   return ls;
 }
-// A replacement is a single decision containing both versions. The line
-// terminator belongs to the row so final newlines and mixed EOLs survive.
+// Pair removed and added lines for display and assign a group to each
+// contiguous diff. Keep line endings so the original text can be restored.
 function compare(before, after) {
   const a=lines(before), b=lines(after);
   const parts=diffArrays(a,b,{timeout:200,maxEditLength:4096});
@@ -36,6 +36,15 @@ function compare(before, after) {
   }
   return {rows,edits};
 }
+function changeBlocks(rows) {
+  const blocks = new Map();
+  for (const row of rows) {
+    if (row.same !== undefined) continue;
+    if (!blocks.has(row.group)) blocks.set(row.group, []);
+    blocks.get(row.group).push(row);
+  }
+  return blocks;
+}
 function merge(diff, useNew) {
   let out='', eol='\n';
   for(const row of diff.rows){
@@ -61,4 +70,4 @@ function plan(item,choices,live=false){
 function payload(items,mode){
   return {mode,files:items.map(it=>({id:it.id,path:it.path,rows:it.diff.rows,count:it.diff.edits.length,created:!!it.created}))};
 }
-module.exports={MAX,compare,merge,plan,entry,payload};
+module.exports={MAX,compare,changeBlocks,merge,plan,entry,payload};

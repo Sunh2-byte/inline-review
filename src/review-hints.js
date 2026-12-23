@@ -1,13 +1,13 @@
 'use strict';
 
-// Information markers get a line in the native minimap. Each is a real review
-// suggestion with two explicit quick fixes. Do not generate fix-all/save edits.
+// Mark the start of each review block in the native minimap. The matching
+// quick fixes use the same block actions as the editor buttons.
 function reviewHints(v) {
   const source = 'Inline Review';
   const markers = v.languages.createDiagnosticCollection(source);
   const files = new Map();
   const quickFix = v.CodeActionKind.QuickFix;
-  const provider = v.languages.registerCodeActionsProvider({scheme:'file'}, {
+  const provider = v.languages.registerCodeActionsProvider([{scheme:'file'},{scheme:'inline-review'}], {
     provideCodeActions(doc, range, context) {
       const item = files.get(doc.uri.toString());
       if (!item || doc.isDirty || doc.version !== item.version ||
@@ -19,7 +19,7 @@ function reviewHints(v) {
         const entry = item.lines.get(diagnostic.range.start.line);
         if (!entry || !entry.marker.range.isEqual(diagnostic.range)) continue;
         const {index} = entry;
-        for (const [op,title] of [['keep','Keep · 保留建议'],['reject','Undo · 保留原文']]) {
+        for (const [op,title] of [['keep','Keep · 保留这段修改'],['reject','Undo · 还原这段修改']]) {
           const action = new v.CodeAction(title, quickFix);
           action.diagnostics = [diagnostic];
           action.command = {title,command:'inlineReview.codexAction',
@@ -33,8 +33,8 @@ function reviewHints(v) {
 
   function sync(list) {
     const active = new Set();
-    for (const {file,doc,slots} of list) {
-      if (!slots.length) continue;
+    for (const {file,doc,blocks} of list) {
+      if (!blocks.length) continue;
       const key = doc.uri.toString();
       active.add(key);
       const old = files.get(key);
@@ -42,13 +42,11 @@ function reviewHints(v) {
       if (old?.file === file && old.revision === revision &&
           old.focus === file.focus && old.version === doc.version) continue;
       const lines = new Map();
-      for (const {line,row,rows} of slots) {
+      for (const {line,row} of blocks) {
         // Anchor at EOL so no identifier in the source is underlined.
         const end = doc.lineAt(line).range.end;
-        const kind = row.next === null ? '删除' : row.old === null ? '新增' : '替换';
-        const note = rows.length > 1 ? '（同一位置还有 '+(rows.length-1)+' 条）' : '';
         const marker = new v.Diagnostic(new v.Range(end,end),
-          '待审'+kind+'建议'+note+'。Keep 保留建议，Undo 保留原文。',v.DiagnosticSeverity.Information);
+          '待审修改。Keep 保留这段，Undo 还原这段。',v.DiagnosticSeverity.Information);
         marker.source = source;
         lines.set(line,{marker,index:row.index});
       }
@@ -64,4 +62,24 @@ function reviewHints(v) {
   }
   return {sync,dispose(){provider.dispose();markers.dispose();files.clear()}};
 }
-module.exports = {reviewHints};
+function footerHints(v, doc, range, blocks, commands) {
+  const hints = [];
+  for (const block of blocks) {
+    if (!block.inline) continue;
+    const position = doc.lineAt(block.tools).range.end;
+    if (!range.contains(position)) continue;
+    const [undo, keep] = commands(block);
+    const parts = [undo, keep].map(command => {
+      const part = new v.InlayHintLabelPart(command.title);
+      part.command = command;
+      part.tooltip = (process.platform === 'darwin' ? '⌘' : 'Ctrl') + '＋单击处理这段改动';
+      return part;
+    });
+    const hint = new v.InlayHint(position, [parts[0], new v.InlayHintLabelPart('  |  '), parts[1]]);
+    hint.paddingLeft = true;
+    hints.push(hint);
+  }
+  return hints;
+}
+
+module.exports = {reviewHints,footerHints};

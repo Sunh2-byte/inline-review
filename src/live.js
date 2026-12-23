@@ -5,11 +5,16 @@ const {MAX,entry,plan}=require('./core');
 const files=require('./files');
 const skip=/^(node_modules|vendor|venv|env|target|build|dist|coverage|out|__pycache__|DerivedData|Pods|bower_components|package-lock\.json|yarn\.lock|Cargo\.lock)$/i;
 const supported=/(\.(?:[cm]?[jt]sx?|rs|go|py[iw]?|rb|java|c|cc|cpp|cxx|cs|h|hh|hpp|hxx|m|mm|lua|cu|cuh|php|swift|r|dart|scala|jl|exs?|kt[s]?|groovy|sql|sh|bash|fish|zsh|ps1|toml|ini|cfg|conf|txt|mdx?|rst|tex|typ|adoc|proto|vue|svelte|astro|json[c5]?|ya?ml|xml|html?|css|scss|less|sass|graphql|zig|hs|clj|cmake|gradle|mod|tf|lock|properties|pl|v|sv|sol)$|^(?:Makefile|Dockerfile|CMakeLists\.txt|LICENSE|README|Gemfile)$)/i;
+function eligible(rel){
+  const parts=rel.split('/');
+  return supported.test(parts.at(-1))&&parts.every(name=>name&&!name.startsWith('.')&&
+    !skip.test(name)&&!files.protectedPart.test(name)&&!/[\0-\x1f\\]/.test(name));
+}
 class Tracker{
   constructor(){
     this.base=new Map();this.pending=new Map();this.paused=new Set();this.skipped=0;this.total=0;
   }
-  async capture(roots,blocked,token){
+  async capture(roots,blocked,token,onVisit){
     const dirs=roots.map(root=>({root,dir:root}));
     const seen=new Set();
     while(dirs.length){
@@ -24,10 +29,14 @@ class Tracker{
         if(name.startsWith('.')||skip.test(name)||files.protectedPart.test(name)||node.isSymbolicLink())continue;
         const full=path.join(dir,name);
         if(node.isDirectory())dirs.push({root,dir:full});
-        else if(node.isFile() && supported.test(name) && !blocked(full))candidates.push(full);
+        else if(node.isFile() && supported.test(name)){
+          onVisit?.(full);
+          if(!blocked(full))candidates.push(full);
+        }
       }
       for(let start=0;start<candidates.length;start+=16){
         if(token?.isCancellationRequested)throw Error('已取消记录');
+        if(this.total>=128*MAX||this.base.size>=30000){this.skipped++;return this.base.size}
         await Promise.all(candidates.slice(start,start+16).map(async full=>{
           try{
             const rel=path.relative(root,full).split(path.sep).join('/');
@@ -87,4 +96,4 @@ class Tracker{
     return saved;
   }
 }
-module.exports={Tracker};
+module.exports={Tracker,eligible};

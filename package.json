@@ -1,10 +1,32 @@
 {
   "name": "inline-review",
   "displayName": "Inline Review",
-  "description": "直接在 VS Code 源文件里逐行审阅 Codex 的修改，支持 Keep、Undo 和撤回选择。Review edits in place.",
-  "publisher": "inline-review-local",
-  "version": "1.4.3",
+  "description": "Review saved agent edits in the file tab. See complete red and green blocks and choose Keep or Undo. 自动按段审阅保存后的修改。",
+  "publisher": "sunh2-byte",
+  "version": "1.5.0",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Sunh2-byte/inline-review.git"
+  },
+  "homepage": "https://github.com/Sunh2-byte/inline-review#readme",
+  "bugs": {
+    "url": "https://github.com/Sunh2-byte/inline-review/issues"
+  },
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#0F2030",
+    "theme": "dark"
+  },
+  "files": [
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "media/**",
+    "src/**",
+    "skill/vscode-review/**",
+    "vendor/**"
+  ],
   "engines": {
     "vscode": "^1.96.0"
   },
@@ -42,7 +64,7 @@
       },
       {
         "command": "inlineReview.codex",
-        "title": "定位 Codex 修改 (Codex Review)",
+        "title": "定位待审修改 (Find Changes)",
         "category": "Inline Review"
       },
       {
@@ -52,7 +74,7 @@
       },
       {
         "command": "inlineReview.open",
-        "title": "打开逐行审阅 (Review Changes)",
+        "title": "打开改动审阅 (Review Changes)",
         "category": "Inline Review"
       },
       {
@@ -104,12 +126,12 @@
       },
       {
         "command": "inlineReview.chooseLine",
-        "title": "选择附近的建议 (Keep / Undo)",
+        "title": "选择附近的改动段 (Keep / Undo)",
         "category": "Inline Review"
       },
       {
         "command": "inlineReview.sourceView",
-        "title": "在源文件中审阅 (Review in Source)",
+        "title": "编辑原文件 (Edit Source)",
         "category": "Inline Review",
         "icon": "$(go-to-file)"
       },
@@ -121,7 +143,7 @@
       },
       {
         "command": "inlineReview.native",
-        "title": "打开原生只读预览",
+        "title": "展开完整差异 (Review Full Changes)",
         "category": "Inline Review",
         "icon": "$(go-to-file)"
       },
@@ -145,6 +167,12 @@
     "configuration": {
       "title": "Inline Review",
       "properties": {
+        "inlineReview.autoReview": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "自动审阅受信任本地工作区里的外部写入，包括聊天助手及命令行。使用内存中的文件快照，跳过当前窗口中手动编辑和保存的内容。"
+        },
         "inlineReview.showCodexDrafts": {
           "type": "boolean",
           "default": true,
@@ -164,12 +192,23 @@
             "gutter"
           ],
           "enumDescriptions": [
-            "用主题的信息色横线标出待选行，在「问题」中提供临时建议和 Keep / Undo 快速操作。",
+            "在小地图上标出待选改动的起点，在「问题」中提供按段 Keep / Undo 操作。",
             "只在小地图边缘显示 Quick Diff 色点，临时添加草稿差异来源。"
           ],
           "default": "line",
           "scope": "application",
           "description": "待选行在 VS Code 小地图上的显示方式。"
+        },
+        "inlineReview.writtenView": {
+          "type": "string",
+          "enum": ["full", "source"],
+          "default": "full",
+          "scope": "window",
+          "enumDescriptions": [
+            "在同名的只读审阅标签里展开全部删除和新增内容，审阅结束后回到原文件。",
+            "在可编辑的源文件中审阅，多行旧代码以悬停预览显示。"
+          ],
+          "description": "已写入的修改使用的审阅视图。"
         },
         "inlineReview.defaultView": {
           "type": "string",
@@ -185,7 +224,7 @@
             "全文、可点击的小地图、行内 Undo 和 Keep",
             "原生只读源码、分栏概览尺和 CodeLens"
           ],
-          "description": "仅用于先预览的草稿。已写入的修改始终在源文件中审阅。"
+          "description": "尚未写入的草稿使用的审阅视图。"
         }
       }
     },
@@ -209,6 +248,11 @@
         {
           "command": "inlineReview.sourceView",
           "when": "inlineReview.hasPending && !inlineReview.inSource",
+          "group": "navigation@4"
+        },
+        {
+          "command": "inlineReview.native",
+          "when": "inlineReview.hasPending && inlineReview.isWritten && inlineReview.inSource",
           "group": "navigation@4"
         },
         {
@@ -273,18 +317,18 @@
         "key": "ctrl+z",
         "mac": "cmd+z",
         "command": "inlineReview.undoDecision",
-        "when": "inlineReview.canUndoDecision && editorTextFocus && resourceScheme == file && !inDiffEditor && !editorReadonly && !suggestWidgetVisible && !inSnippetMode"
+        "when": "inlineReview.canUndoDecision && editorTextFocus && !inDiffEditor && ((resourceScheme == file && !editorReadonly) || resourceScheme == inline-review) && !suggestWidgetVisible && !inSnippetMode"
       },
       {
         "key": "ctrl+z",
         "command": "inlineReview.undoDecision",
-        "when": "isMac && inlineReview.canUndoDecision && editorTextFocus && resourceScheme == file && !inDiffEditor && !editorReadonly && !suggestWidgetVisible && !inSnippetMode"
+        "when": "isMac && inlineReview.canUndoDecision && editorTextFocus && !inDiffEditor && ((resourceScheme == file && !editorReadonly) || resourceScheme == inline-review) && !suggestWidgetVisible && !inSnippetMode"
       },
       {
         "key": "ctrl+shift+z",
         "mac": "cmd+shift+z",
         "command": "inlineReview.redoDecision",
-        "when": "inlineReview.canRedoDecision && editorTextFocus && resourceScheme == file && !inDiffEditor && !editorReadonly && !suggestWidgetVisible && !inSnippetMode"
+        "when": "inlineReview.canRedoDecision && editorTextFocus && !inDiffEditor && ((resourceScheme == file && !editorReadonly) || resourceScheme == inline-review) && !suggestWidgetVisible && !inSnippetMode"
       },
       {
         "key": "ctrl+y",
@@ -306,7 +350,6 @@
       }
     ]
   },
-  "private": true,
   "keywords": [
     "inline review",
     "diff",

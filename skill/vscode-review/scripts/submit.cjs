@@ -140,7 +140,7 @@ async function main() {
   if (values.check) {
     const dir=locate(root);
     if(live)checkLive(dir);
-    console.log('VS Code · Inline Review 已就绪 · '+(live?'直接写入，逐行审阅':'先预览再写入'));return;
+    console.log('VS Code · Inline Review 已就绪 · '+(live?'直接写入，按段审阅':'先预览再写入'));return;
   }
   let size = 0;
   const chunks = [];

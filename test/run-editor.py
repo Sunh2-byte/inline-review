@@ -15,7 +15,16 @@ if not CODE:
 meta = json.loads((ROOT / "package.json").read_text())
 identifier = f"{meta['publisher']}.{meta['name']}"
 version = meta["version"]
-subprocess.run([sys.executable, str(ROOT / "build.py")], cwd=ROOT, check=True)
+if explicit_package := os.environ.get("INLINE_REVIEW_TEST_VSIX"):
+    package = Path(explicit_package).resolve(strict=True)
+else:
+    subprocess.run([sys.executable, str(ROOT / "build.py")], cwd=ROOT, check=True)
+    package = ROOT / f"dist/inline-review-{version}.vsix"
+with ZipFile(package) as archive:
+    packaged = json.loads(archive.read("extension/package.json"))
+    for key in ("name", "publisher", "version"):
+        if packaged.get(key) != meta[key]:
+            sys.exit(f"Package {key} does not match the source manifest.")
 
 with tempfile.TemporaryDirectory(prefix="inline-review-") as temp:
     base = Path(temp).resolve()
@@ -24,6 +33,11 @@ with tempfile.TemporaryDirectory(prefix="inline-review-") as temp:
     project = base / "test-project"
     (project / "cli/src").mkdir(parents=True)
     (project / "cli/src/main.rs").touch()
+    (project / "second/src").mkdir(parents=True)
+    (project / "second/src/module.py").write_text("# local change\n# separator\nvalue = 1\n")
+    (project / "grouped.py").write_text(
+        "# stable header\nold first\nold second\nold third\n# separate\nold tail"
+    )
     (project / ".test-workspace").write_text("inline-review disposable fixture")
     (data / "User").mkdir(parents=True)
     (data / "User/settings.json").write_text(json.dumps({
@@ -33,7 +47,6 @@ with tempfile.TemporaryDirectory(prefix="inline-review-") as temp:
         "telemetry.telemetryLevel": "off", "update.mode": "none",
         "extensions.autoUpdate": False, "extensions.autoCheckUpdates": False,
     }))
-    package = ROOT / f"dist/inline-review-{version}.vsix"
     cli = [CODE, "--user-data-dir", str(data), "--extensions-dir", str(extensions)]
     subprocess.run([*cli, "--install-extension", str(package)], check=True)
     installed = extensions / f"{identifier}-{version}"
@@ -62,9 +75,9 @@ with tempfile.TemporaryDirectory(prefix="inline-review-") as temp:
         "--extensionDevelopmentPath=" + str(installed),
         "--extensionTestsPath=" + str(ROOT / "test/electron.cjs"), str(project),
     ], cwd=base, timeout=120)
-    completed = [n for n in ("bridge", "live", "ide", "map", "demo") if (base / f"host-{n}-ok.txt").exists()]
-    if result.returncode or len(completed) != 5:
+    completed = [n for n in ("bridge", "live", "ide", "map", "demo", "auto", "full") if (base / f"host-{n}-ok.txt").exists()]
+    if result.returncode or len(completed) != 7:
         for log in (data / "logs").rglob("renderer.log"):
             print(log.read_text(errors="replace")[-2200:], file=sys.stderr)
         sys.exit(f"Editor tests incomplete. Finished: {completed}")
-    print("VSIX install, file comparison and all five editor checks passed.")
+    print("VSIX install, file comparison and all seven editor checks passed.")

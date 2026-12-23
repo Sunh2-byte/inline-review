@@ -13,7 +13,7 @@ function selectedLines(selection) {
 
 function compose({relative,lines,task,installed,guide}) {
   const lead = installed ? '$vscode-review ' : '请按本机 '+JSON.stringify(guide)+' 中的 VS Code 草稿流程操作。';
-  return lead+'使用新版 submit.cjs 默认模式直接写入并在原文件逐行审阅，保留现有修改。不要另开预览页，不要重复写入。由我选择 Keep 或 Undo。\n'+
+  return lead+'使用新版 submit.cjs 默认模式直接写入并在原文件按段审阅，保留现有修改。不要另开预览页，不要重复写入。由我选择 Keep 或 Undo。\n'+
     '目标文件 '+JSON.stringify(relative)+(lines?'，'+lines:'')+'。\n'+task.trim();
 }
 
@@ -49,7 +49,7 @@ function registerComposer({v,add,command,info,warn,localRoots}) {
     const relative=v.workspace.asRelativePath(doc.uri);
     const task=await v.window.showInputBox({
       title:'Codex 修改并审阅 · '+path.basename(rel)+' · '+(lines||'整个文件'),
-      prompt:'回车复制请求并附加'+(lines?'选区':'文件')+'。在侧栏发送后直接写入，Undo 可逐行还原。',
+      prompt:'回车复制请求并附加'+(lines?'选区':'文件')+'。在侧栏发送后直接写入，Undo 可按段还原。',
       placeHolder:'描述要改的内容，例如「简化这段帮助文字」',
       validateInput:value=>value.trim()?undefined:'请输入修改要求'
     });

@@ -1,6 +1,6 @@
 ---
 name: vscode-review
-description: Apply requested code changes once, then review them inside the original VS Code file using Keep and Undo. Use for VS Code 修改并审阅, 直接写入逐行选择, or inline review with the local VS Code extension. Explicit preview-only requests use --preview.
+description: Apply requested code changes once, then review them inside the original VS Code file using Keep and Undo. Use for VS Code 修改并审阅, 直接写入按段选择, or inline review with the local VS Code extension. Explicit preview-only requests use --preview.
 ---
 
 # Edit and review in VS Code

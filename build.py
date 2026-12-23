@@ -13,18 +13,19 @@ DIST = ROOT / "dist"
 
 # Explicit inputs keep local configs, fixtures, editor metadata and logs out.
 RUNTIME = """
-package.json LICENSE README.md
+package.json LICENSE README.md CHANGELOG.md
+media/icon.png
 media/overview.js media/preview.js media/review.css media/review.html media/review.js
 skill/vscode-review/SKILL.md skill/vscode-review/agents/openai.yaml
 skill/vscode-review/scripts/submit.cjs
-src/bridge.js src/codex.js src/compose.js src/core.js src/decisions.js
+src/automatic.js src/bridge.js src/codex.js src/compose.js src/core.js src/decisions.js
 src/demo.js src/extension.js src/files.js src/html.js src/inbox.js
 src/live.js src/local-draft.js src/minimap.js src/review-hints.js src/source-preview.js
 vendor/LICENSE.diff vendor/diff.min.js
 """.split()
 EXTRAS = """
 .gitignore START-HERE.md build.py scripts/review.cjs examples/client.js examples/changes.json
-test/core.test.js test/decisions.test.js test/demo.test.js test/electron.cjs
+test/automatic.test.js test/core.test.js test/decisions.test.js test/demo.test.js test/electron.cjs
 test/ide.test.js test/server.test.js test/source-preview.test.js test/written.test.js
 test/run-editor.py
 """.split()
@@ -55,6 +56,7 @@ def vsix(meta, files):
     <Identity Language="en-US" Id={quoteattr(meta['name'])} Publisher={quoteattr(meta['publisher'])} Version={quoteattr(meta['version'])} />
     <DisplayName>{escape(meta['displayName'])}</DisplayName>
     <Description xml:space="preserve">{escape(meta['description'])}</Description>
+    <Icon>extension/media/icon.png</Icon>
     <Tags>{escape(','.join(meta['keywords']))}</Tags>
     <Categories>{escape(','.join(meta['categories']))}</Categories>
     <GalleryFlags>Private</GalleryFlags>
@@ -73,12 +75,13 @@ def vsix(meta, files):
     <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true" />
     <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true" />
     <Asset Type="Microsoft.VisualStudio.Services.Content.License" Path="extension/LICENSE" Addressable="true" />
+    <Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/media/icon.png" Addressable="true" />
   </Assets>
 </PackageManifest>"""
     mime = {
         "json": "application/json", "vsixmanifest": "text/xml", "css": "text/css",
         "html": "text/html", "js": "application/javascript", "cjs": "application/javascript",
-        "yaml": "application/yaml", "md": "text/markdown", "diff": "text/plain",
+        "yaml": "application/yaml", "md": "text/markdown", "diff": "text/plain", "png": "image/png",
     }
     types = '<?xml version="1.0" encoding="utf-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
     for ext, kind in mime.items():
